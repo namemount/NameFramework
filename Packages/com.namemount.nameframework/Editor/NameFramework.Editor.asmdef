@@ -1,0 +1,10 @@
+{
+  "name": "NameFramework.Editor",
+  "rootNamespace": "NameFramework.Editor",
+  "references": [
+    "NameFramework.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}
