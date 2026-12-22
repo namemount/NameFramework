@@ -58,3 +58,10 @@ sysinfo.txt
 # Crashlytics generated file
 crashlytics-build.properties
 
+# Local Unity settings and recordings
+/[Uu]ser[Ss]ettings/
+/[Rr]ecordings/
+
+# IDE workspace settings
+/.vscode/
+/.idea/
