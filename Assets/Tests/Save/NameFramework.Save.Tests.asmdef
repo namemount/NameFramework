@@ -1,0 +1,6 @@
+{
+  "name": "NameFramework.Save.Tests",
+  "references": ["NameFramework.Runtime"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}
