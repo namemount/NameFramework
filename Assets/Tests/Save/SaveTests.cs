@@ -3,6 +3,7 @@ using System.IO;
 using NameFramework.Save;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace NameFramework.Tests
 {
@@ -11,26 +12,26 @@ namespace NameFramework.Tests
         [Serializable, SaveKey("progress")]
         public sealed class Progress : SaveData
         {
-            [SerializeField] private int coin;
-            public int Coin { get => coin; set => SetField(ref coin, value); }
+            [FormerlySerializedAs("coin"), SerializeField] private int _coin;
+            public int Coin { get => _coin; set => SetField(ref _coin, value); }
         }
 
         [Serializable, SaveKey("progress")]
         public sealed class Duplicate { }
 
         [Serializable, SaveKey("other")]
-        public sealed class Other { public int level = 1; }
+        public sealed class Other { [FormerlySerializedAs("level")] public int Level = 1; }
 
-        private string folder;
-        private FileStorage store;
+        private string _folder;
+        private FileStorage _store;
 
         // 每个用例使用独立临时目录，避免读写真实游戏进度。
         [SetUp]
         public void SetUp()
         {
-            folder = Path.Combine(Path.GetTempPath(), "NameFramework-" + Guid.NewGuid().ToString("N"));
-            store = new FileStorage(folder);
-            SaveManager.Init(store);
+            _folder = Path.Combine(Path.GetTempPath(), "NameFramework-" + Guid.NewGuid().ToString("N"));
+            _store = new FileStorage(_folder);
+            SaveManager.Init(_store);
         }
 
         // 丢弃本次测试的待保存数据，防止模拟的写入错误影响清理。
@@ -38,7 +39,7 @@ namespace NameFramework.Tests
         public void TearDown()
         {
             SaveManager.Shutdown(false);
-            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
         }
 
         [Test]
@@ -54,7 +55,7 @@ namespace NameFramework.Tests
             SaveManager.SaveAll();
             Assert.IsFalse(SaveManager.IsDirty<Progress>());
             SaveManager.Shutdown();
-            SaveManager.Init(store);
+            SaveManager.Init(_store);
             Assert.AreEqual(123, SaveManager.Load<Progress>().Coin);
         }
 
@@ -84,31 +85,31 @@ namespace NameFramework.Tests
         // 空存档应保留原样，同时拒绝含有路径分隔符的键。
         public void InvalidInputDoesNotOverwriteFile()
         {
-            store.Save("progress", "");
+            _store.Save("progress", "");
             Assert.Throws<InvalidDataException>(() => SaveManager.Load<Progress>());
             SaveManager.SaveAll();
-            Assert.AreEqual("", store.Load("progress"));
-            Assert.Throws<ArgumentException>(() => store.Delete("../escape"));
+            Assert.AreEqual("", _store.Load("progress"));
+            Assert.Throws<ArgumentException>(() => _store.Delete("../escape"));
         }
 
         [Test]
         // 连续覆盖后，主文件保存最新值，备份保留上一次的值。
         public void RepeatedWritesKeepLastBackup()
         {
-            store.Save("progress", "1");
-            store.Save("progress", "2");
-            store.Save("progress", "3");
-            Assert.AreEqual("3", store.Load("progress"));
-            Assert.AreEqual("2", File.ReadAllText(Path.Combine(folder, "save_progress.json.bak")));
+            _store.Save("progress", "1");
+            _store.Save("progress", "2");
+            _store.Save("progress", "3");
+            Assert.AreEqual("3", _store.Load("progress"));
+            Assert.AreEqual("2", File.ReadAllText(Path.Combine(_folder, "save_progress.json.bak")));
         }
 
         [Test]
         // 用同名目录阻止临时文件创建，验证失败项保留标记且其他键仍可保存。
         public void FailedWriteRemainsDirtyAndOtherKeysStillSave()
         {
-            Directory.CreateDirectory(Path.Combine(folder, "save_progress.json.tmp"));
+            Directory.CreateDirectory(Path.Combine(_folder, "save_progress.json.tmp"));
             SaveManager.Load<Progress>().Coin++;
-            SaveManager.Load<Other>().level++;
+            SaveManager.Load<Other>().Level++;
             SaveManager.MarkDirty<Other>();
             Assert.Throws<AggregateException>(() => SaveManager.SaveAll());
             Assert.IsTrue(SaveManager.IsDirty<Progress>());

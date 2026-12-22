@@ -10,16 +10,16 @@ namespace NameFramework.Save
     public static class SaveManager
     {
         // 不同系统读取同一类型时共享对象，避免重复反序列化。
-        private static readonly Dictionary<Type, object> Cache = new Dictionary<Type, object>();
+        private static readonly Dictionary<Type, object> _cache = new Dictionary<Type, object>();
         // 集合会去重。同一份数据连续修改多次，只需在下一轮保存时写入一次。
-        private static readonly HashSet<Type> Dirty = new HashSet<Type>();
+        private static readonly HashSet<Type> _dirty = new HashSet<Type>();
         // 忽略大小写检查键冲突，避免两个类型在 Windows 上写入同一个文件。
-        private static readonly Dictionary<string, Type> Owners =
+        private static readonly Dictionary<string, Type> _owners =
             new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
-        private static ISaveStorage storage;
+        private static ISaveStorage _storage;
 
-        public static bool IsInitialized => storage != null;
-        private static ISaveStorage Storage => storage ??
+        public static bool IsInitialized => _storage != null;
+        private static ISaveStorage Storage => _storage ??
             throw new InvalidOperationException("Call SaveManager.Init first.");
 
         // 游戏启动时选择一次存储方式。切换前先调用 Shutdown 释放旧缓存。
@@ -28,7 +28,7 @@ namespace NameFramework.Save
             if (IsInitialized) throw new InvalidOperationException("SaveManager already initialized.");
             if (backend == null) throw new ArgumentNullException(nameof(backend));
             if (autoSave && Application.isPlaying) AutoSave.Create(autoSaveInterval);
-            storage = backend;
+            _storage = backend;
         }
 
         // 即使关闭了域重载，重新进入播放模式时也要清除上一轮的静态状态。
@@ -37,12 +37,12 @@ namespace NameFramework.Save
         {
             AutoSave.Release();
             // 解除旧对象的回调，防止外部持有的旧引用再次触发标脏。
-            foreach (var item in Cache.Values)
+            foreach (var item in _cache.Values)
                 if (item is SaveData data) data.Changed = null;
-            Cache.Clear();
-            Dirty.Clear();
-            Owners.Clear();
-            storage = null;
+            _cache.Clear();
+            _dirty.Clear();
+            _owners.Clear();
+            _storage = null;
         }
 
         // 默认先保存再释放。保存抛出异常时保留缓存，方便重试。传入 false 会丢弃未保存的修改。
@@ -58,22 +58,22 @@ namespace NameFramework.Save
             string key = type.GetCustomAttribute<SaveKeyAttribute>()?.Key;
             if (string.IsNullOrWhiteSpace(key))
                 throw new InvalidOperationException($"Missing SaveKey on {type.FullName}.");
-            if (Owners.TryGetValue(key, out Type owner) && owner != type)
+            if (_owners.TryGetValue(key, out Type owner) && owner != type)
                 throw new InvalidOperationException($"Duplicate key '{key}' on {type} and {owner}.");
-            Owners[key] = type;
+            _owners[key] = type;
             return key;
         }
 
         // 检查存储中是否已有记录。首次加载产生的默认对象可能只存在于内存中。
         public static bool Has<T>() => Storage.HasKey(Key(typeof(T)));
         // 检查是否有等待写入的修改。
-        public static bool IsDirty<T>() => Dirty.Contains(typeof(T));
+        public static bool IsDirty<T>() => _dirty.Contains(typeof(T));
 
         // 优先返回缓存。只有存储中没有记录时才创建默认对象。
         public static T Load<T>() where T : class, new()
         {
             Type type = typeof(T);
-            if (Cache.TryGetValue(type, out object cached)) return (T)cached;
+            if (_cache.TryGetValue(type, out object cached)) return (T)cached;
             string key = Key(type);
             T value;
             if (Storage.HasKey(key))
@@ -87,18 +87,18 @@ namespace NameFramework.Save
             }
             else value = new T();
 
-            Cache.Add(type, value);
+            _cache.Add(type, value);
             // 将数据对象的变更通知绑定到当前类型，属性赋值时只标脏，不立即写入。
-            if (value is SaveData data) data.Changed = () => Dirty.Add(type);
+            if (value is SaveData data) data.Changed = () => _dirty.Add(type);
             return value;
         }
 
         // 普通数据类直接修改字段后，由调用方手动标记。
         public static void MarkDirty<T>()
         {
-            if (!Cache.ContainsKey(typeof(T)))
+            if (!_cache.ContainsKey(typeof(T)))
                 throw new InvalidOperationException($"Load {typeof(T)} before editing.");
-            Dirty.Add(typeof(T));
+            _dirty.Add(typeof(T));
         }
 
         // 立即保存已经加载的对象。先标脏，确保写入失败后仍可重试。
@@ -110,18 +110,18 @@ namespace NameFramework.Save
 
         private static void Write(Type type)
         {
-            Storage.Save(Key(type), JsonUtility.ToJson(Cache[type]));
+            Storage.Save(Key(type), JsonUtility.ToJson(_cache[type]));
             // 存储写入正常返回后才清除标记。
-            Dirty.Remove(type);
+            _dirty.Remove(type);
         }
 
         // 批量保存有改动的类型。某一项失败时继续保存其余项，最后统一报告异常。
         public static void SaveAll()
         {
-            if (Dirty.Count == 0) return;
+            if (_dirty.Count == 0) return;
             List<Exception> errors = null;
             // 遍历快照，因为 Write 成功后会从原集合移除该类型。
-            foreach (Type type in new List<Type>(Dirty))
+            foreach (Type type in new List<Type>(_dirty))
             {
                 try { Write(type); }
                 catch (Exception ex)
@@ -138,10 +138,10 @@ namespace NameFramework.Save
         {
             Type type = typeof(T);
             Storage.Delete(Key(type));
-            if (Cache.TryGetValue(type, out object item) && item is SaveData data)
+            if (_cache.TryGetValue(type, out object item) && item is SaveData data)
                 data.Changed = null;
-            Cache.Remove(type);
-            Dirty.Remove(type);
+            _cache.Remove(type);
+            _dirty.Remove(type);
         }
     }
 }
