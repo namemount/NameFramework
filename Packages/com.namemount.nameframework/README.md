@@ -1,8 +1,14 @@
 # NameFramework
 
-## 存档模块
+## 游戏存档
 
-在 Unity 主线程使用。启动时调用一次 `SaveManager.Init(new PlayerPrefsStorage())`，或在支持文件替换的平台使用 `new FileStorage()`。切换后端不会自动迁移旧数据。
+游戏启动时初始化一次，框架就会每 30 秒自动保存有改动的数据，进入后台和退出时也会尝试保存。无需手动挂载 `AutoSave`。
+
+**想先试试？** 在本仓库的空场景里，给空物体挂上 `SaveExample`。运行后点击 `+100`，等 `Pending` 变为 `False`，再重新运行，看看金币是否保留。
+
+### 1. 定义要保存的数据
+
+新建 `Progress.cs`。每种存档都要有唯一的 `SaveKey`，改名后就读不到原来的记录了。
 
 ```csharp
 using NameFramework.Save;
@@ -12,22 +18,49 @@ using UnityEngine;
 public sealed class Progress : SaveData
 {
     [SerializeField] private int coin;
-    public int Coin { get => coin; set => SetField(ref coin, value); }
+
+    public int Coin
+    {
+        get => coin;
+        set => SetField(ref coin, value);
+    }
 }
 ```
 
+### 2. 读取和修改金币
+
+在游戏入口脚本顶部加上 `using NameFramework.Save;`，在 `Awake()` 中初始化一次。
+
 ```csharp
-var data = SaveManager.Load<Progress>();
-data.Coin += 100;
-SaveManager.Save<Progress>(); // 关键操作立即写入
+SaveManager.Init(new PlayerPrefsStorage());
 ```
 
-- 将 AutoSave 挂到一个常驻对象，默认每 30 秒、暂停、禁用和退出时保存修改。强制结束可能丢失未写入的进度。
-- 每种类型一个缓存实例。普通可序列化类修改字段后调用 MarkDirty<T>()。列表内部修改后可在子类中调用 NotifyChanged()。JsonUtility 只保存支持的字段。
-- Has<T>() 检查持久化数据。Delete<T>() 清除记录和缓存，之后重新 Load<T>()。Shutdown() 保存后释放缓存。
-- 使用稳定、唯一的 Key。文件模式支持 1–120 位英文字母、数字、点、下划线和连字符。默认存放在 Application.persistentDataPath/NameFramework/save_键名.json。覆盖时用 File.Replace 保留上一版 .bak，需手动恢复。删除时也会清除备份。
-- 保存失败会保留脏标记，SaveAll 汇总异常。读取失败时请先检查原文件。没有加密、结构校验或版本迁移。
+发放金币时，读取并修改存档即可。
 
-## 开发工程
+```csharp
+var progress = SaveManager.Load<Progress>(); // 没有存档时会创建默认数据
+progress.Coin += 100; // SetField 会记录修改，等待自动保存
+SaveManager.Save<Progress>(); // 可选，重要奖励建议立即保存
+```
 
-在空场景中给空对象添加 Assets/Examples/Save 下的 SaveExample，运行后点击 +100 和 Save now。重新运行检查金币，Reset sample 只清除示例记录。EditMode 测试位于 Assets/Tests/Save。
+### 3. 调整自动保存（可选）
+
+按需替换上面的 `Init`，只选一种。
+
+```csharp
+// 每 60 秒保存一次，间隔最短为 1 秒
+SaveManager.Init(new PlayerPrefsStorage(), autoSaveInterval: 60f);
+
+// 关闭自动保存，由你决定何时保存
+SaveManager.Init(new PlayerPrefsStorage(), autoSave: false);
+```
+
+### 常用操作
+
+| 操作 | 代码 |
+| --- | --- |
+| 检查是否已有存档 | `SaveManager.Has<Progress>()` |
+| 保存所有修改 | `SaveManager.SaveAll()` |
+| 删除存档，之后需重新加载 | `SaveManager.Delete<Progress>()` |
+| 保存并关闭存档系统 | `SaveManager.Shutdown()` |
+| 放弃未保存的修改并关闭 | `SaveManager.Shutdown(false)` |

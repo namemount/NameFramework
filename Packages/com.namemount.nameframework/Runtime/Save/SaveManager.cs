@@ -23,16 +23,19 @@ namespace NameFramework.Save
             throw new InvalidOperationException("Call SaveManager.Init first.");
 
         // 游戏启动时选择一次存储方式。切换前先调用 Shutdown 释放旧缓存。
-        public static void Init(ISaveStorage backend)
+        public static void Init(ISaveStorage backend, bool autoSave = true, float autoSaveInterval = 30f)
         {
             if (IsInitialized) throw new InvalidOperationException("SaveManager already initialized.");
-            storage = backend ?? throw new ArgumentNullException(nameof(backend));
+            if (backend == null) throw new ArgumentNullException(nameof(backend));
+            if (autoSave && Application.isPlaying) AutoSave.Create(autoSaveInterval);
+            storage = backend;
         }
 
         // 即使关闭了域重载，重新进入播放模式时也要清除上一轮的静态状态。
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetState()
         {
+            AutoSave.Release();
             // 解除旧对象的回调，防止外部持有的旧引用再次触发标脏。
             foreach (var item in Cache.Values)
                 if (item is SaveData data) data.Changed = null;

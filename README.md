@@ -11,8 +11,8 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 ### 进度快照
 
 - 第 01–04 阶段已完成工程初始化、Git 管理、嵌入式包识别和程序集配置。
-- 第 05 阶段已实现存档模块、中文注释、演示脚本和 6 个 EditMode 测试。
-- 已使用本机 Unity 程序集独立编译运行时代码、演示和测试。已单独验证缓存、标脏、旧引用解绑、文件覆盖、备份及删除。尚未确认 Unity Test Runner 结果及实际场景中的自动保存。
+- 第 05 阶段已实现存档模块、中文注释、演示脚本和 7 个 EditMode 测试。
+- 已使用本机 Unity 程序集独立编译运行时代码、演示和测试。已单独验证缓存、标脏、旧引用解绑、文件覆盖、备份及删除。已在独立 Unity 2022.3.62f3c1 临时工程通过全部 7 项测试，包括播放模式定时保存。示例场景尚未手动验证。
 - `ProjectSettings/ProjectSettings.asset` 在开发存档模块前已有本地修改。该改动未纳入存档模块提交。
 - 后续计划是验证示例、发布 GitHub 仓库、在第二个 Unity 项目中通过 UPM 安装并验证版本更新。记录时未配置远程仓库，包版本 0.1.0 不代表已发布。
 
@@ -38,7 +38,7 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 
 ## 存档模块的关键行为
 
-游戏启动时在主线程调用一次 `SaveManager.Init(...)`。演示脚本默认选择 PlayerPrefs。框架不会自动创建 `AutoSave` 对象，演示脚本通过 `RequireComponent` 添加它。
+游戏启动时在主线程调用一次 `SaveManager.Init(...)`。演示脚本默认选择 PlayerPrefs。运行时默认自动创建跨场景的 `AutoSave`。可传入 `autoSaveInterval: 60f` 调整秒数，或用 `autoSave: false` 关闭。Shutdown 时自动清理。
 
 1. **读取**　`Load<T>()` 按类型缓存对象。首次找不到记录才创建默认实例。`Has<T>()` 查询存储中的记录。每个数据类需要唯一、稳定的 `[SaveKey]`。
 2. **修改**　继承 `SaveData` 并用 `SetField` 的属性会自动标脏。列表内部增删后调用 `NotifyChanged()`。普通可序列化类手动调用 `MarkDirty<T>()`。
@@ -49,7 +49,7 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 
 ## Unity 验证
 
-1. **自动化测试**　打开 `Window → General → Test Runner → EditMode`，运行 `NameFramework.Tests.SaveTests`，预期 6 项通过。覆盖缓存读写、删除解绑、重复键、无效输入、备份和部分写入失败。
-2. **手动验证**　在空场景中新建空对象，挂载 `SaveExample`，确认出现 `AutoSave`。当前只有演示脚本，没有预先挂好的专用示例场景。
+1. **自动化测试**　打开 `Window → General → Test Runner → EditMode`，运行 `NameFramework.Tests`，预期 7 项通过。AutoSaveTests 会自动进入播放模式验证定时保存和生命周期。覆盖缓存读写、删除解绑、重复键、无效输入、备份和部分写入失败。
+2. **手动验证**　在空场景中新建空对象，挂载 `SaveExample`，进入播放模式后确认出现独立的 `[NameFramework] AutoSave`。当前只有演示脚本，没有预先挂好的专用示例场景。
 3. 运行后点击 `+100`，观察 Pending 变为 True。保持运行，等到下一次定时保存（默认间隔 30 秒），确认变回 False。再退出并重新运行，核对金币。提前停止会触发禁用保存，不能单独证明定时器生效。
 4. 再次增加金币，点击 `Save now` 检查立即保存。点击 `Reset sample` 并重启，确认示例金币回到 0。测试只操作示例键 `nameframework.sample.progress`。

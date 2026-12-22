@@ -12,8 +12,6 @@ namespace NameFramework.Examples
         public int Coin { get => coin; set => SetField(ref coin, value); }
     }
 
-    // 挂载示例脚本时一并添加定时保存组件。
-    [RequireComponent(typeof(AutoSave))]
     public sealed class SaveExample : MonoBehaviour
     {
         private ExampleProgress data;
