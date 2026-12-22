@@ -1,0 +1,10 @@
+{
+  "name": "com.namemount.nameframework",
+  "version": "0.1.0",
+  "displayName": "NameFramework",
+  "description": "A modular Unity game framework by NameMount.",
+  "unity": "2022.3",
+  "author": {
+    "name": "NameMount"
+  }
+}
