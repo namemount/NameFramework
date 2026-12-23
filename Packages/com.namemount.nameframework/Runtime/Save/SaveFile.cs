@@ -20,16 +20,17 @@ namespace NameFramework.Save
         private static JObject Parse(string path)
         {
             // 保留日期形式的字符串，避免改写尚未加载的节点。
-            using var reader = new JsonTextReader(new StringReader(File.ReadAllText(path)))
+            using JsonTextReader reader = new JsonTextReader(new StringReader(File.ReadAllText(path)))
             {
                 DateParseHandling = DateParseHandling.None
             };
-            var root = JObject.Load(reader, new JsonLoadSettings
+            JObject root = JObject.Load(reader, new JsonLoadSettings
             {
                 DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
             });
             if (reader.Read()) throw new JsonReaderException("Unexpected trailing content.");
-            foreach (var property in root.Properties())
+            // 每个顶层节点都应对应一个存档对象。
+            foreach (JProperty property in root.Properties())
                 if (!(property.Value is JObject))
                     throw new JsonReaderException($"Invalid save node: {property.Name}");
             return root;
@@ -44,7 +45,7 @@ namespace NameFramework.Save
             catch (JsonException) when (File.Exists(_backupPath)) { }
 
             // 备份验证成功后才恢复，避免损坏的主文件覆盖有效备份。
-            var root = Parse(_backupPath);
+            JObject root = Parse(_backupPath);
             File.Copy(_backupPath, _tempPath, true);
             Replace(null);
             return root;
@@ -53,6 +54,7 @@ namespace NameFramework.Save
         public void Write(JObject root)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_filePath));
+            // 先写同目录临时文件，写入中断时保留原存档。
             File.WriteAllText(_tempPath, root.ToString(Formatting.Indented));
             Replace(_backupPath);
         }

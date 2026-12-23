@@ -53,7 +53,7 @@ namespace NameFramework.Tests
         [Test]
         public void BatchWritesOnceAndCachesDefaults()
         {
-            var data = SaveManager.Load<Progress>();
+            Progress data = SaveManager.Load<Progress>();
             Assert.AreSame(data, SaveManager.Load<Progress>());
             Assert.IsTrue(SaveManager.IsDirty<Progress>());
             Assert.IsFalse(SaveManager.Has<Progress>());
@@ -61,12 +61,13 @@ namespace NameFramework.Tests
             SaveManager.Load<Other>().Level = 7;
             SaveManager.SaveAll();
             SaveManager.SaveAll();
+            // 首次保存后再次空保存，不应产生备份。
             Assert.AreEqual(1, Directory.GetFiles(_folder).Length);
-            var root = JObject.Parse(File.ReadAllText(_path));
+            JObject root = JObject.Parse(File.ReadAllText(_path));
             Assert.AreEqual(123, (int)root["Progress"]["Coin"]);
             Assert.AreEqual(7, (int)root["Other"]["Level"]);
             Reload();
-            var loaded = SaveManager.Load<Progress>();
+            Progress loaded = SaveManager.Load<Progress>();
             Assert.AreEqual(123, loaded.Coin);
             loaded.Coin = 123;
             Assert.IsFalse(SaveManager.IsDirty<Progress>());
@@ -94,7 +95,7 @@ namespace NameFramework.Tests
         [Test]
         public void DeleteDetachesOldReferencesAndResetClearsFiles()
         {
-            var old = SaveManager.Load<Progress>();
+            Progress old = SaveManager.Load<Progress>();
             SaveManager.Load<Other>();
             SaveManager.SaveAll();
             SaveManager.Delete<Progress>();
@@ -121,7 +122,7 @@ namespace NameFramework.Tests
         [TestCase(false)]
         public void RecoversPreviousSnapshotWithoutOverwritingBackup(bool missing)
         {
-            var data = SaveManager.Load<Progress>();
+            Progress data = SaveManager.Load<Progress>();
             for (int i = 1; i <= 3; i++)
             {
                 data.Coin = i;
@@ -149,11 +150,13 @@ namespace NameFramework.Tests
         public void FailedBatchCanRetryWithoutPartialCommit()
         {
             SaveManager.Load<Progress>().Coin++;
-            var other = SaveManager.Load<Other>();
+            Other other = SaveManager.Load<Other>();
+            // 用循环引用模拟序列化失败。
             other.Loop = other;
             Assert.Throws<JsonSerializationException>(SaveManager.SaveAll);
             Assert.IsFalse(File.Exists(_path));
             other.Loop = null;
+            // 用同名目录阻止临时文件写入，验证整批数据可重试。
             Directory.CreateDirectory(_path + ".tmp");
             Assert.Catch<Exception>(SaveManager.SaveAll);
             Assert.IsTrue(SaveManager.IsDirty<Progress>());

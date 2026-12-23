@@ -26,10 +26,10 @@ public sealed class Settings : SaveData
 ### 读取和保存
 
 ```csharp
-var progress = SaveManager.Load<Progress>();
+Progress progress = SaveManager.Load<Progress>();
 progress.Coin += 100; // SetField 在值改变时标脏
 
-var settings = SaveManager.Load<Settings>();
+Settings settings = SaveManager.Load<Settings>();
 settings.Music = false;
 SaveManager.MarkDirty<Settings>(); // 公共字段或集合原地修改后手动标脏
 SaveManager.SaveAll(); // 两个节点一次写入

@@ -15,7 +15,7 @@ namespace NameFramework.Save
         internal static void Create(float seconds)
         {
             if (_instance != null) return;
-            var host = new GameObject("[NameFramework] AutoSave");
+            GameObject host = new GameObject("[NameFramework] AutoSave");
             DontDestroyOnLoad(host);
             _instance = host.AddComponent<AutoSave>();
             _instance._interval = float.IsNaN(seconds) || float.IsInfinity(seconds)
@@ -24,7 +24,7 @@ namespace NameFramework.Save
 
         internal static void Release()
         {
-            var current = _instance;
+            AutoSave current = _instance;
             _instance = null;
             if (current == null) return;
             // Destroy 延迟到帧末，先停止回调，避免误保存同帧重新初始化的数据。
