@@ -2,65 +2,49 @@
 
 ## 游戏存档
 
-游戏启动时初始化一次，框架就会每 30 秒自动保存有改动的数据，进入后台和退出时也会尝试保存。无需手动挂载 `AutoSave`。
+在 Unity 主线程首次调用存档 API 时自动读取 `Application.persistentDataPath/NameFramework/save.json`。运行时自动创建跨场景的 AutoSave，每 30 秒以及进入后台、退出或禁用时尝试保存。
 
-**想先试试？** 在本仓库的空场景里，给空物体挂上 `SaveExample`。运行后点击 `+100`，等 `Pending` 变为 `False`，再重新运行，看看金币是否保留。
+### 定义数据
 
-### 1. 定义要保存的数据
-
-新建 `Progress.cs`。每种存档都要有唯一的 `SaveKey`，改名后就读不到原来的记录了。
+每个继承 SaveData 的类使用短类名作为 JSON 节点名。不同命名空间也应避免重名，重命名后不会自动迁移。Newtonsoft.Json 默认保存公共字段和可读属性，私有字段可用 `[JsonProperty]`，无需保存的公开属性用 `[JsonIgnore]`。
 
 ```csharp
 using NameFramework.Save;
-using UnityEngine;
 
-[System.Serializable, SaveKey("mygame.progress")]
 public sealed class Progress : SaveData
 {
-    [SerializeField] private int coin;
+    private int _coin;
+    public int Coin { get => _coin; set => SetField(ref _coin, value); }
+}
 
-    public int Coin
-    {
-        get => coin;
-        set => SetField(ref coin, value);
-    }
+public sealed class Settings : SaveData
+{
+    public bool Music = true;
 }
 ```
 
-### 2. 读取和修改金币
-
-在游戏入口脚本顶部加上 `using NameFramework.Save;`，在 `Awake()` 中初始化一次。
+### 读取和保存
 
 ```csharp
-SaveManager.Init(new PlayerPrefsStorage());
+var progress = SaveManager.Load<Progress>();
+progress.Coin += 100; // SetField 在值改变时标脏
+
+var settings = SaveManager.Load<Settings>();
+settings.Music = false;
+SaveManager.MarkDirty<Settings>(); // 公共字段或集合原地修改后手动标脏
+SaveManager.SaveAll(); // 两个节点一次写入
 ```
 
-发放金币时，读取并修改存档即可。
+重复加载返回缓存实例。新建的默认数据自动标脏。数据类内部也可以调用受保护的 `MarkDirty()`。保存失败会抛出异常，保留待保存标记供重试。
 
-```csharp
-var progress = SaveManager.Load<Progress>(); // 没有存档时会创建默认数据
-progress.Coin += 100; // SetField 会记录修改，等待自动保存
-SaveManager.Save<Progress>(); // 可选，重要奖励建议立即保存
-```
-
-### 3. 调整自动保存（可选）
-
-按需替换上面的 `Init`，只选一种。
-
-```csharp
-// 每 60 秒保存一次，间隔最短为 1 秒
-SaveManager.Init(new PlayerPrefsStorage(), autoSaveInterval: 60f);
-
-// 关闭自动保存，由你决定何时保存
-SaveManager.Init(new PlayerPrefsStorage(), autoSave: false);
-```
-
-### 常用操作
-
-| 操作 | 代码 |
+| 操作 | API |
 | --- | --- |
-| 检查是否已有存档 | `SaveManager.Has<Progress>()` |
-| 保存所有修改 | `SaveManager.SaveAll()` |
-| 删除存档，之后需重新加载 | `SaveManager.Delete<Progress>()` |
-| 保存并关闭存档系统 | `SaveManager.Shutdown()` |
-| 放弃未保存的修改并关闭 | `SaveManager.Shutdown(false)` |
+| 查询已保存节点 | `SaveManager.Has<Progress>()` |
+| 查询待保存状态 | `SaveManager.IsDirty<Progress>()` |
+| 立即写入已加载的指定对象 | `SaveManager.Save<Progress>()` |
+| 删除单个节点并解绑旧引用 | `SaveManager.Delete<Progress>()` |
+| 删除整个存档及备份、临时文件 | `SaveManager.DeleteAll()` |
+| 保存并释放缓存，下次访问重新读取 | `SaveManager.Shutdown()` |
+| 放弃待保存修改并释放缓存 | `SaveManager.Shutdown(false)` |
+
+删除或关闭后应重新加载对象。覆盖时使用同目录临时文件和 `File.Replace`，上一版保留为 `save.json.bak`。主文件缺失或 JSON 结构损坏时尝试恢复备份。无有效副本且存在损坏文件时抛出异常。单节点删除后上一版备份仍可能包含该节点。

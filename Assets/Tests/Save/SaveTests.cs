@@ -1,40 +1,42 @@
 using System;
 using System.IO;
 using NameFramework.Save;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
-using UnityEngine;
-using UnityEngine.Serialization;
 
 namespace NameFramework.Tests
 {
     public class SaveTests
     {
-        [Serializable, SaveKey("progress")]
         public sealed class Progress : SaveData
         {
-            [FormerlySerializedAs("coin"), SerializeField] private int _coin;
+            private int _coin;
             public int Coin { get => _coin; set => SetField(ref _coin, value); }
         }
 
-        [Serializable, SaveKey("progress")]
-        public sealed class Duplicate { }
+        private static class Duplicate
+        {
+            public sealed class Progress : SaveData { }
+        }
 
-        [Serializable, SaveKey("other")]
-        public sealed class Other { [FormerlySerializedAs("level")] public int Level = 1; }
+        public sealed class Other : SaveData
+        {
+            public int Level;
+            public Other Loop;
+        }
 
         private string _folder;
-        private FileStorage _store;
+        private string _path;
 
-        // 每个用例使用独立临时目录，避免读写真实游戏进度。
         [SetUp]
         public void SetUp()
         {
-            _folder = Path.Combine(Path.GetTempPath(), "NameFramework-" + Guid.NewGuid().ToString("N"));
-            _store = new FileStorage(_folder);
-            SaveManager.Init(_store);
+            _folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            _path = Path.Combine(_folder, "save.json");
+            SaveManager.Init(_path);
         }
 
-        // 丢弃本次测试的待保存数据，防止模拟的写入错误影响清理。
         [TearDown]
         public void TearDown()
         {
@@ -42,79 +44,126 @@ namespace NameFramework.Tests
             if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
         }
 
+        private void Reload()
+        {
+            SaveManager.Shutdown(false);
+            SaveManager.Init(_path);
+        }
+
         [Test]
-        // 验证缓存共用、相同值不标脏，以及清空缓存后仍能从文件读回金币。
-        public void CacheAndDirtyRoundTrip()
+        public void BatchWritesOnceAndCachesDefaults()
         {
             var data = SaveManager.Load<Progress>();
             Assert.AreSame(data, SaveManager.Load<Progress>());
-            data.Coin = 0;
-            Assert.IsFalse(SaveManager.IsDirty<Progress>());
-            data.Coin = 123;
             Assert.IsTrue(SaveManager.IsDirty<Progress>());
-            SaveManager.SaveAll();
-            Assert.IsFalse(SaveManager.IsDirty<Progress>());
-            SaveManager.Shutdown();
-            SaveManager.Init(_store);
-            Assert.AreEqual(123, SaveManager.Load<Progress>().Coin);
-        }
-
-        [Test]
-        // 删除并重建后，旧对象的修改不应影响新对象。
-        public void DeleteDetachesOldInstance()
-        {
-            var old = SaveManager.Load<Progress>();
-            SaveManager.Save<Progress>();
-            SaveManager.Delete<Progress>();
-            var fresh = SaveManager.Load<Progress>();
-            old.Coin++;
-            Assert.IsFalse(SaveManager.IsDirty<Progress>());
-            Assert.AreEqual(0, fresh.Coin);
             Assert.IsFalse(SaveManager.Has<Progress>());
-        }
-
-        [Test]
-        // 不同数据类型使用相同的键时，应在覆盖数据前报错。
-        public void DuplicateKeysFail()
-        {
-            SaveManager.Load<Progress>();
-            Assert.Throws<InvalidOperationException>(() => SaveManager.Load<Duplicate>());
-        }
-
-        [Test]
-        // 空存档应保留原样，同时拒绝含有路径分隔符的键。
-        public void InvalidInputDoesNotOverwriteFile()
-        {
-            _store.Save("progress", "");
-            Assert.Throws<InvalidDataException>(() => SaveManager.Load<Progress>());
+            data.Coin = 123;
+            SaveManager.Load<Other>().Level = 7;
             SaveManager.SaveAll();
-            Assert.AreEqual("", _store.Load("progress"));
-            Assert.Throws<ArgumentException>(() => _store.Delete("../escape"));
+            SaveManager.SaveAll();
+            Assert.AreEqual(1, Directory.GetFiles(_folder).Length);
+            var root = JObject.Parse(File.ReadAllText(_path));
+            Assert.AreEqual(123, (int)root["Progress"]["Coin"]);
+            Assert.AreEqual(7, (int)root["Other"]["Level"]);
+            Reload();
+            var loaded = SaveManager.Load<Progress>();
+            Assert.AreEqual(123, loaded.Coin);
+            loaded.Coin = 123;
+            Assert.IsFalse(SaveManager.IsDirty<Progress>());
+            loaded.Coin++;
+            Assert.IsTrue(SaveManager.IsDirty<Progress>());
         }
 
         [Test]
-        // 连续覆盖后，主文件保存最新值，备份保留上一次的值。
-        public void RepeatedWritesKeepLastBackup()
+        public void SingleSavePreservesUnloadedAndPendingNodes()
         {
-            _store.Save("progress", "1");
-            _store.Save("progress", "2");
-            _store.Save("progress", "3");
-            Assert.AreEqual("3", _store.Load("progress"));
-            Assert.AreEqual("2", File.ReadAllText(Path.Combine(_folder, "save_progress.json.bak")));
-        }
-
-        [Test]
-        // 用同名目录阻止临时文件创建，验证失败项保留标记且其他键仍可保存。
-        public void FailedWriteRemainsDirtyAndOtherKeysStillSave()
-        {
-            Directory.CreateDirectory(Path.Combine(_folder, "save_progress.json.tmp"));
-            SaveManager.Load<Progress>().Coin++;
+            SaveManager.Load<Other>().Level = 4;
+            SaveManager.SaveAll();
+            Reload();
+            SaveManager.Load<Progress>().Coin = 10;
+            SaveManager.Save<Progress>();
+            Assert.AreEqual(4, SaveManager.Load<Other>().Level);
             SaveManager.Load<Other>().Level++;
             SaveManager.MarkDirty<Other>();
-            Assert.Throws<AggregateException>(() => SaveManager.SaveAll());
-            Assert.IsTrue(SaveManager.IsDirty<Progress>());
-            Assert.IsFalse(SaveManager.IsDirty<Other>());
+            SaveManager.Save<Progress>();
+            Assert.IsTrue(SaveManager.IsDirty<Other>());
+            Reload();
+            Assert.AreEqual(4, SaveManager.Load<Other>().Level);
+        }
+
+        [Test]
+        public void DeleteDetachesOldReferencesAndResetClearsFiles()
+        {
+            var old = SaveManager.Load<Progress>();
+            SaveManager.Load<Other>();
+            SaveManager.SaveAll();
+            SaveManager.Delete<Progress>();
+            Assert.IsFalse(SaveManager.Has<Progress>());
             Assert.IsTrue(SaveManager.Has<Other>());
+            Assert.AreNotSame(old, SaveManager.Load<Progress>());
+            SaveManager.SaveAll();
+            old.Coin++;
+            Assert.IsFalse(SaveManager.IsDirty<Progress>());
+            File.WriteAllText(_path + ".tmp", "partial");
+            SaveManager.DeleteAll();
+            Assert.IsEmpty(Directory.GetFiles(_folder));
+            Assert.IsFalse(SaveManager.Has<Other>());
+        }
+
+        [Test]
+        public void RejectsDuplicateClassNames()
+        {
+            SaveManager.Load<Progress>();
+            Assert.Throws<InvalidOperationException>(() => SaveManager.Load<Duplicate.Progress>());
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void RecoversPreviousSnapshotWithoutOverwritingBackup(bool missing)
+        {
+            var data = SaveManager.Load<Progress>();
+            for (int i = 1; i <= 3; i++)
+            {
+                data.Coin = i;
+                SaveManager.SaveAll();
+            }
+            if (missing) File.Delete(_path);
+            else File.WriteAllText(_path, "{");
+            Reload();
+            Assert.AreEqual(2, SaveManager.Load<Progress>().Coin);
+            Assert.AreEqual(File.ReadAllText(_path + ".bak"), File.ReadAllText(_path));
+        }
+
+        [Test]
+        public void InvalidFilesRemainIntact()
+        {
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(_path, "{");
+            File.WriteAllText(_path + ".bak", "[]");
+            Assert.Catch<JsonException>(Reload);
+            Assert.AreEqual("{", File.ReadAllText(_path));
+            Assert.AreEqual("[]", File.ReadAllText(_path + ".bak"));
+        }
+
+        [Test]
+        public void FailedBatchCanRetryWithoutPartialCommit()
+        {
+            SaveManager.Load<Progress>().Coin++;
+            var other = SaveManager.Load<Other>();
+            other.Loop = other;
+            Assert.Throws<JsonSerializationException>(SaveManager.SaveAll);
+            Assert.IsFalse(File.Exists(_path));
+            other.Loop = null;
+            Directory.CreateDirectory(_path + ".tmp");
+            Assert.Catch<Exception>(SaveManager.SaveAll);
+            Assert.IsTrue(SaveManager.IsDirty<Progress>());
+            Assert.IsTrue(SaveManager.IsDirty<Other>());
+            Assert.IsFalse(SaveManager.Has<Progress>());
+            Directory.Delete(_path + ".tmp");
+            SaveManager.SaveAll();
+            Reload();
+            Assert.IsTrue(SaveManager.Has<Other>());
+            Assert.AreEqual(1, SaveManager.Load<Progress>().Coin);
         }
     }
 }

@@ -1,147 +1,154 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
+
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("NameFramework.Save.Tests")]
 
 namespace NameFramework.Save
 {
-    // 在 Unity 主线程管理存档。每种数据类型对应一个缓存实例和一个持久化键。
+    // 仅在 Unity 主线程访问。根节点保留未加载的数据，缓存供业务层共享。
     public static class SaveManager
     {
-        // 不同系统读取同一类型时共享对象，避免重复反序列化。
-        private static readonly Dictionary<Type, object> _cache = new Dictionary<Type, object>();
-        // 集合会去重。同一份数据连续修改多次，只需在下一轮保存时写入一次。
+        private static readonly Dictionary<Type, SaveData> _cache = new Dictionary<Type, SaveData>();
         private static readonly HashSet<Type> _dirty = new HashSet<Type>();
-        // 忽略大小写检查键冲突，避免两个类型在 Windows 上写入同一个文件。
-        private static readonly Dictionary<string, Type> _owners =
-            new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
-        private static ISaveStorage _storage;
+        private static readonly Dictionary<string, Type> _owners = new Dictionary<string, Type>();
+        private static SaveFile _file;
+        private static JObject _root;
 
-        public static bool IsInitialized => _storage != null;
-        private static ISaveStorage Storage => _storage ??
-            throw new InvalidOperationException("Call SaveManager.Init first.");
+        private static string DefaultPath => Path.Combine(Application.persistentDataPath, "NameFramework", "save.json");
+        public static bool IsInitialized => _file != null;
 
-        // 游戏启动时选择一次存储方式。切换前先调用 Shutdown 释放旧缓存。
-        public static void Init(ISaveStorage backend, bool autoSave = true, float autoSaveInterval = 30f)
+        private static void EnsureInitialized()
         {
-            if (IsInitialized) throw new InvalidOperationException("SaveManager already initialized.");
-            if (backend == null) throw new ArgumentNullException(nameof(backend));
-            if (autoSave && Application.isPlaying) AutoSave.Create(autoSaveInterval);
-            _storage = backend;
+            if (!IsInitialized)
+                Init(DefaultPath);
         }
 
-        // 即使关闭了域重载，重新进入播放模式时也要清除上一轮的静态状态。
+        internal static void Init(string path, float interval = 30f)
+        {
+            if (IsInitialized) throw new InvalidOperationException("SaveManager already initialized.");
+            var file = new SaveFile(path);
+            _root = file.Read();
+            _file = file;
+            if (Application.isPlaying) AutoSave.Create(interval);
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetState()
         {
             AutoSave.Release();
-            // 解除旧对象的回调，防止外部持有的旧引用再次触发标脏。
-            foreach (var item in _cache.Values)
-                if (item is SaveData data) data.Changed = null;
+            ClearCache();
+            _file = null;
+            _root = null;
+        }
+
+        private static void ClearCache()
+        {
+            foreach (var data in _cache.Values) data.Changed = null;
             _cache.Clear();
             _dirty.Clear();
             _owners.Clear();
-            _storage = null;
         }
 
-        // 默认先保存再释放。保存抛出异常时保留缓存，方便重试。传入 false 会丢弃未保存的修改。
         public static void Shutdown(bool saveChanges = true)
         {
-            if (saveChanges) SaveAll();
+            if (IsInitialized && saveChanges) SaveAll();
             ResetState();
         }
 
-        // 从类型的 SaveKey 特性取得固定键。首次使用该键时登记所属类型。
-        private static string Key(Type type)
+        private static Type Register<T>() where T : SaveData
         {
-            string key = type.GetCustomAttribute<SaveKeyAttribute>()?.Key;
-            if (string.IsNullOrWhiteSpace(key))
-                throw new InvalidOperationException($"Missing SaveKey on {type.FullName}.");
-            if (_owners.TryGetValue(key, out Type owner) && owner != type)
-                throw new InvalidOperationException($"Duplicate key '{key}' on {type} and {owner}.");
-            _owners[key] = type;
-            return key;
+            EnsureInitialized();
+            var type = typeof(T);
+            if (_owners.TryGetValue(type.Name, out var owner) && owner != type)
+                throw new InvalidOperationException($"Duplicate save key: {owner} and {type}");
+            _owners[type.Name] = type;
+            return type;
         }
 
-        // 检查存储中是否已有记录。首次加载产生的默认对象可能只存在于内存中。
-        public static bool Has<T>() => Storage.HasKey(Key(typeof(T)));
-        // 检查是否有等待写入的修改。
-        public static bool IsDirty<T>() => _dirty.Contains(typeof(T));
-
-        // 优先返回缓存。只有存储中没有记录时才创建默认对象。
-        public static T Load<T>() where T : class, new()
+        public static T Load<T>() where T : SaveData, new()
         {
-            Type type = typeof(T);
-            if (_cache.TryGetValue(type, out object cached)) return (T)cached;
-            string key = Key(type);
-            T value;
-            if (Storage.HasKey(key))
-            {
-                // 先读取并解析，成功后再缓存，避免用默认数据覆盖读取失败的存档。
-                string json = Storage.Load(key);
-                if (string.IsNullOrWhiteSpace(json))
-                    throw new InvalidDataException($"Empty save: {key}");
-                value = JsonUtility.FromJson<T>(json) ??
-                    throw new InvalidDataException($"Invalid save: {key}");
-            }
-            else value = new T();
+            var type = Register<T>();
+            if (_cache.TryGetValue(type, out var cached)) return (T)cached;
 
-            _cache.Add(type, value);
-            // 将数据对象的变更通知绑定到当前类型，属性赋值时只标脏，不立即写入。
-            if (value is SaveData data) data.Changed = () => _dirty.Add(type);
-            return value;
+            var node = _root[type.Name];
+            var data = node == null ? new T() : node.ToObject<T>();
+            if (data == null) throw new InvalidDataException(type.Name);
+            data.Changed = () => _dirty.Add(type);
+            _cache.Add(type, data);
+            if (node == null) _dirty.Add(type);
+            return data;
         }
 
-        // 普通数据类直接修改字段后，由调用方手动标记。
-        public static void MarkDirty<T>()
+        // Has 只查询已落盘的节点。
+        public static bool Has<T>() where T : SaveData
         {
-            if (!_cache.ContainsKey(typeof(T)))
-                throw new InvalidOperationException($"Load {typeof(T)} before editing.");
-            _dirty.Add(typeof(T));
+            var type = Register<T>();
+            return _root.ContainsKey(type.Name);
         }
 
-        // 立即保存已经加载的对象。先标脏，确保写入失败后仍可重试。
-        public static void Save<T>()
+        public static bool IsDirty<T>() where T : SaveData => _dirty.Contains(Register<T>());
+
+        private static Type Loaded<T>() where T : SaveData
         {
-            MarkDirty<T>();
-            Write(typeof(T));
+            var type = Register<T>();
+            if (!_cache.ContainsKey(type)) throw new InvalidOperationException($"Load {type.Name} first.");
+            return type;
         }
 
-        private static void Write(Type type)
+        public static void MarkDirty<T>() where T : SaveData => _dirty.Add(Loaded<T>());
+
+        public static void Save<T>() where T : SaveData
         {
-            Storage.Save(Key(type), JsonUtility.ToJson(_cache[type]));
-            // 存储写入正常返回后才清除标记。
-            _dirty.Remove(type);
+            var type = Loaded<T>();
+            _dirty.Add(type);
+            Write(new[] { type });
         }
 
-        // 批量保存有改动的类型。某一项失败时继续保存其余项，最后统一报告异常。
         public static void SaveAll()
         {
-            if (_dirty.Count == 0) return;
-            List<Exception> errors = null;
-            // 遍历快照，因为 Write 成功后会从原集合移除该类型。
-            foreach (Type type in new List<Type>(_dirty))
-            {
-                try { Write(type); }
-                catch (Exception ex)
-                {
-                    if (errors == null) errors = new List<Exception>();
-                    errors.Add(new IOException($"Could not save {type.FullName}.", ex));
-                }
-            }
-            if (errors != null) throw new AggregateException(errors);
+            EnsureInitialized();
+            if (_dirty.Count != 0) Write(new List<Type>(_dirty));
         }
 
-        // 先删除持久化记录，再解除回调并清理缓存。调用方应重新 Load 获取新实例。
-        public static void Delete<T>()
+        private static void Write(ICollection<Type> types)
         {
-            Type type = typeof(T);
-            Storage.Delete(Key(type));
-            if (_cache.TryGetValue(type, out object item) && item is SaveData data)
-                data.Changed = null;
+            // 整批成功后才发布新快照，失败时保留所有待保存标记。
+            var next = (JObject)_root.DeepClone();
+            foreach (var type in types) next[type.Name] = JObject.FromObject(_cache[type]);
+            _file.Write(next);
+            _root = next;
+            _dirty.ExceptWith(types);
+        }
+
+        public static void Delete<T>() where T : SaveData
+        {
+            var type = Register<T>();
+            if (_root.ContainsKey(type.Name))
+            {
+                var next = (JObject)_root.DeepClone();
+                next.Remove(type.Name);
+                _file.Write(next);
+                _root = next;
+            }
+            if (_cache.TryGetValue(type, out var data)) data.Changed = null;
             _cache.Remove(type);
             _dirty.Remove(type);
+        }
+
+        public static void DeleteAll()
+        {
+            // 即使存档和备份都已损坏，也允许显式重置。
+            if (!IsInitialized)
+            {
+                new SaveFile(DefaultPath).Delete();
+                return;
+            }
+            _file.Delete();
+            _root = new JObject();
+            ClearCache();
         }
     }
 }

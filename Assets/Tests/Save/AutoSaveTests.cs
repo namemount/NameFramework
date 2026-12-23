@@ -13,32 +13,32 @@ namespace NameFramework.Tests
         {
             yield return new EnterPlayMode();
             var folder = System.IO.Path.Combine(Application.temporaryCachePath, System.Guid.NewGuid().ToString("N"));
-            var store = new FileStorage(folder);
+            var path = System.IO.Path.Combine(folder, "save.json");
             try
             {
-                SaveManager.Init(store);
+                SaveManager.Init(path);
                 var first = Object.FindFirstObjectByType<AutoSave>();
                 Assert.IsNotNull(first);
                 SaveManager.Load<SaveTests.Progress>().Coin = 1;
                 SaveManager.Shutdown(false);
-                Assert.IsFalse(store.HasKey("progress"));
+                Assert.IsFalse(System.IO.File.Exists(path));
 
-                SaveManager.Init(store, autoSave: false);
-                Assert.IsNull(Object.FindFirstObjectByType<AutoSave>());
+                SaveManager.Init(path);
+                Assert.AreNotSame(first, Object.FindFirstObjectByType<AutoSave>());
                 SaveManager.Load<SaveTests.Progress>().Coin = 2;
                 yield return null;
                 Assert.IsTrue(first == null);
-                Assert.IsFalse(store.HasKey("progress"));
+                Assert.IsFalse(System.IO.File.Exists(path));
                 SaveManager.Shutdown();
 
-                SaveManager.Init(store, autoSaveInterval: 1f);
+                SaveManager.Init(path, 1f);
                 var data = SaveManager.Load<SaveTests.Progress>();
                 Assert.AreEqual(2, data.Coin);
                 data.Coin = 3;
                 yield return new WaitForSecondsRealtime(1.5f);
                 Assert.IsFalse(SaveManager.IsDirty<SaveTests.Progress>());
                 SaveManager.Shutdown(false);
-                SaveManager.Init(store);
+                SaveManager.Init(path);
                 Assert.AreEqual(3, SaveManager.Load<SaveTests.Progress>().Coin);
             }
             finally

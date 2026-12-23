@@ -11,8 +11,8 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 ### 进度快照
 
 - 第 01–04 阶段已完成工程初始化、Git 管理、嵌入式包识别和程序集配置。
-- 第 05 阶段已实现存档模块、中文注释、演示脚本和 7 个 EditMode 测试。
-- 已使用本机 Unity 程序集独立编译运行时代码、演示和测试。已单独验证缓存、标脏、旧引用解绑、文件覆盖、备份及删除。已在独立 Unity 2022.3.62f3c1 临时工程通过全部 7 项测试，包括播放模式定时保存。示例场景尚未手动验证。
+- 存档模块已改为单文件 JSON，示例展示金币和音乐设置。
+- 独立 Unity 2022.3.62f3c1 工程通过 9 项测试，示例已编译，尚未手动验证界面。
 - `ProjectSettings/ProjectSettings.asset` 在开发存档模块前已有本地修改。该改动未纳入存档模块提交。
 - 后续计划是验证示例、发布 GitHub 仓库、在第二个 Unity 项目中通过 UPM 安装并验证版本更新。记录时未配置远程仓库，包版本 0.1.0 不代表已发布。
 
@@ -22,9 +22,9 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 | --- | --- |
 | 查看接入示例、了解 API | [包内使用说明](Packages/com.namemount.nameframework/README.md) · [可运行示例](Assets/Examples/Save/SaveExample.cs) |
 | 修改读写、缓存、批量保存或删除 | [SaveManager.cs](Packages/com.namemount.nameframework/Runtime/Save/SaveManager.cs) |
-| 了解自动标脏、稳定键 | [SaveData.cs](Packages/com.namemount.nameframework/Runtime/Save/SaveData.cs) · [SaveKeyAttribute.cs](Packages/com.namemount.nameframework/Runtime/Save/SaveKeyAttribute.cs) |
+| 了解自动标脏 | [SaveData.cs](Packages/com.namemount.nameframework/Runtime/Save/SaveData.cs) |
 | 调整保存间隔或暂停、退出行为 | [AutoSave.cs](Packages/com.namemount.nameframework/Runtime/Save/AutoSave.cs) |
-| 接入其他存储方式 | [ISaveStorage.cs](Packages/com.namemount.nameframework/Runtime/Save/Storage/ISaveStorage.cs) · [PlayerPrefsStorage.cs](Packages/com.namemount.nameframework/Runtime/Save/Storage/PlayerPrefsStorage.cs) · [FileStorage.cs](Packages/com.namemount.nameframework/Runtime/Save/Storage/FileStorage.cs) |
+| 文件写入及备份恢复 | [SaveFile.cs](Packages/com.namemount.nameframework/Runtime/Save/SaveFile.cs) |
 | 验证回归、补测试 | [SaveTests.cs](Assets/Tests/Save/SaveTests.cs) · [测试程序集](Assets/Tests/Save/NameFramework.Save.Tests.asmdef) |
 | 调整包版本或程序集依赖 | [package.json](Packages/com.namemount.nameframework/package.json) · [Runtime](Packages/com.namemount.nameframework/Runtime/NameFramework.Runtime.asmdef) · [Editor](Packages/com.namemount.nameframework/Editor/NameFramework.Editor.asmdef) |
 
@@ -38,18 +38,12 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 
 ## 存档模块的关键行为
 
-游戏启动时在主线程调用一次 `SaveManager.Init(...)`。演示脚本默认选择 PlayerPrefs。运行时默认自动创建跨场景的 `AutoSave`。可传入 `autoSaveInterval: 60f` 调整秒数，或用 `autoSave: false` 关闭。Shutdown 时自动清理。
+主线程首次访问时自动加载 `Application.persistentDataPath/NameFramework/save.json`。类名作为节点名，按需反序列化，默认实例自动标脏。使用 Newtonsoft.Json，不迁移旧存档。
 
-1. **读取**　`Load<T>()` 按类型缓存对象。首次找不到记录才创建默认实例。`Has<T>()` 查询存储中的记录。每个数据类需要唯一、稳定的 `[SaveKey]`。
-2. **修改**　继承 `SaveData` 并用 `SetField` 的属性会自动标脏。列表内部增删后调用 `NotifyChanged()`。普通可序列化类手动调用 `MarkDirty<T>()`。
-3. **保存**　`Save<T>()` 立即写入已加载对象。`SaveAll()` 只处理脏数据，失败项保留标记，其余项继续写入，最后汇总异常。序列化使用 `JsonUtility`，私有存档字段需标注 `[SerializeField]`。
-4. **重置**　`Delete<T>()` 同时删除记录、清除缓存并解绑旧回调。删除后重新加载，避免继续修改旧对象。`Shutdown()` 默认先保存再释放缓存。
-
-文件后端使用 `Application.persistentDataPath/NameFramework/`，覆盖时依赖平台支持 `File.Replace`。上一版保留为 `.bak`，恢复需手动处理。切换后端不会迁移数据。当前没有加密、多槽位、版本迁移或完整的数据校验。
+`SaveAll()` 只重新序列化脏对象，保留未加载节点，一次替换整个文件。整批成功才清除标记。覆盖依赖平台支持 `File.Replace`。主文件缺失或结构损坏时尝试自动恢复上一版备份。
 
 ## Unity 验证
 
-1. **自动化测试**　打开 `Window → General → Test Runner → EditMode`，运行 `NameFramework.Tests`，预期 7 项通过。AutoSaveTests 会自动进入播放模式验证定时保存和生命周期。覆盖缓存读写、删除解绑、重复键、无效输入、备份和部分写入失败。
-2. **手动验证**　在空场景中新建空对象，挂载 `SaveExample`，进入播放模式后确认出现独立的 `[NameFramework] AutoSave`。当前只有演示脚本，没有预先挂好的专用示例场景。
-3. 运行后点击 `+100`，观察 Pending 变为 True。保持运行，等到下一次定时保存（默认间隔 30 秒），确认变回 False。再退出并重新运行，核对金币。提前停止会触发禁用保存，不能单独证明定时器生效。
-4. 再次增加金币，点击 `Save now` 检查立即保存。点击 `Reset sample` 并重启，确认示例金币回到 0。测试只操作示例键 `nameframework.sample.progress`。
+1. 在 Window → General → Test Runner → EditMode 运行 NameFramework.Tests，预期 9 项通过。AutoSaveTests 会进入播放模式验证定时保存。
+2. 在空场景挂载 SaveExample。点击 Save now 保存默认值，再点击 +100 和 Music，观察 Pending 变为 True，等待 30 秒确认自动保存。
+3. 重启后核对金币和音乐设置。点击 Reset coins 和 Save now，再次重启，确认金币归零且音乐设置保留。
