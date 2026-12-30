@@ -1,6 +1,6 @@
 {
   "name": "NameFramework.Save.Tests",
-  "references": ["NameFramework.Runtime"],
+  "references": ["NameFramework.Runtime", "NameFramework.Editor"],
   "includePlatforms": ["Editor"],
   "overrideReferences": true,
   "precompiledReferences": ["Newtonsoft.Json.dll", "nunit.framework.dll"],

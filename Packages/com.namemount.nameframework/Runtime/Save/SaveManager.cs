@@ -5,6 +5,7 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("NameFramework.Save.Tests")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("NameFramework.Editor")]
 
 namespace NameFramework.Save
 {
@@ -17,7 +18,7 @@ namespace NameFramework.Save
         private static SaveFile _file;
         private static JObject _root;
 
-        private static string DefaultPath => Path.Combine(Application.persistentDataPath, "NameFramework", "save.json");
+        internal static string DefaultPath => Path.Combine(Application.persistentDataPath, "NameFramework", "save.json");
         public static bool IsInitialized => _file != null;
 
         private static void EnsureInitialized()

@@ -17,10 +17,10 @@ namespace NameFramework.Save
             _backupPath = _filePath + ".bak";
         }
 
-        private static JObject Parse(string path)
+        internal static JObject ParseObject(string json)
         {
             // 保留日期形式的字符串，避免改写尚未加载的节点。
-            using JsonTextReader reader = new JsonTextReader(new StringReader(File.ReadAllText(path)))
+            using JsonTextReader reader = new JsonTextReader(new StringReader(json))
             {
                 DateParseHandling = DateParseHandling.None
             };
@@ -29,6 +29,12 @@ namespace NameFramework.Save
                 DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
             });
             if (reader.Read()) throw new JsonReaderException("Unexpected trailing content.");
+            return root;
+        }
+
+        internal static JObject ParseRoot(string json)
+        {
+            JObject root = ParseObject(json);
             // 每个顶层节点都应对应一个存档对象。
             foreach (JProperty property in root.Properties())
                 if (!(property.Value is JObject))
@@ -36,16 +42,24 @@ namespace NameFramework.Save
             return root;
         }
 
-        public JObject Read()
+        public JObject Read() => Read(out _);
+
+        internal JObject Read(out string snapshot)
         {
-            try { return Parse(_filePath); }
+            snapshot = null;
+            try
+            {
+                snapshot = File.ReadAllText(_filePath);
+                return ParseRoot(snapshot);
+            }
             catch (FileNotFoundException) when (!File.Exists(_backupPath)) { return new JObject(); }
             catch (DirectoryNotFoundException) { return new JObject(); }
             catch (FileNotFoundException) { }
             catch (JsonException) when (File.Exists(_backupPath)) { }
 
             // 备份验证成功后才恢复，避免损坏的主文件覆盖有效备份。
-            JObject root = Parse(_backupPath);
+            snapshot = File.ReadAllText(_backupPath);
+            JObject root = ParseRoot(snapshot);
             File.Copy(_backupPath, _tempPath, true);
             Replace(null);
             return root;
