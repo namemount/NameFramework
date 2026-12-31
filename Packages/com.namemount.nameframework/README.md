@@ -4,25 +4,33 @@
 
 ## 事件
 
+事件按名称区分，支持 0～3 个参数。用 AddListener、Trigger、RemoveListener 替代旧版 Register、Send、Unregister。监听需要手动移除，建议在组件启用和禁用时配对处理。
+
 ```csharp
 using NameFramework.Event;
+using UnityEngine;
 
-// 在 MonoBehaviour 中使用，this 销毁时自动解绑。
-private void Start()
+public class PlayerUI : MonoBehaviour
 {
-    EventManager.Register<int>(ShowCoins, this);
-    EventManager.Send(100);
+    private void OnEnable() => EventManager.AddListener<int>("CoinChanged", ShowCoins);
+    private void OnDisable() => EventManager.RemoveListener<int>("CoinChanged", ShowCoins);
+    private void ShowCoins(int coins) => Debug.Log(coins);
 }
-
-private void ShowCoins(int coins) => UnityEngine.Debug.Log(coins);
 ```
 
-按消息类型同步分发。示例中所有 int 监听都会收到消息，实际项目建议用 CoinChanged 等独立类型区分用途。重复注册会重复调用。需要随界面开关解绑时，改用以下配对写法。
+在其他脚本中触发事件，同样传 int 的不同事件互不影响。
 
 ```csharp
-private void OnEnable() => EventManager.Register<int>(ShowCoins);
-private void OnDisable() => EventManager.Unregister<int>(ShowCoins);
+EventManager.Trigger("GameStart");
+EventManager.Trigger("CoinChanged", 100);
+EventManager.Trigger("DiamondChanged", 50);
+EventManager.Trigger("PlayerDead", 1, "怪物击杀");
+EventManager.Trigger("ItemAdded", 1, "药水", 3);
 ```
+
+多参数监听写作 `EventManager.AddListener<int, string>("PlayerDead", OnPlayerDead)`。同名事件的参数数量、顺序和类型必须一致，否则抛出包含事件名的 InvalidOperationException。没有监听时触发无效果。
+
+监听按添加顺序同步执行。重复添加会重复调用，RemoveListener 每次移除一次。移除最后一个监听后会自动清理该名称。用 `EventManager.Clear("GameStart")` 清空指定事件，或用 `EventManager.Clear()` 清空全部事件。
 
 ## 资源
 

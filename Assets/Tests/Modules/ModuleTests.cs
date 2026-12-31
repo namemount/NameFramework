@@ -8,46 +8,73 @@ using UnityEngine.TestTools;
 
 namespace NameFramework.Tests
 {
-    public class ModuleTests
+    public class EventTests
     {
+        [TearDown]
+        public void CleanUp() => EventManager.Clear();
+
         [Test]
-        public void EventsUseMessageTypeAndAllowUnregisterDuringSend()
+        public void NamesSeparateListenersAndAllowRemovalDuringTrigger()
         {
-            int sum = 0;
+            int coins = 0;
+            int gems = 0;
             void Once(int value)
             {
-                sum += value;
-                EventManager.Unregister<int>(Once);
+                coins += value;
+                EventManager.RemoveListener<int>("Coins", Once);
             }
-            void Always(int value) => sum += value;
-            EventManager.Register<int>(Once);
-            EventManager.Register<int>(Always);
-            try
-            {
-                EventManager.Send(2f);
-                EventManager.Send(2);
-                EventManager.Send(3);
-                Assert.AreEqual(7, sum);
-            }
-            finally
-            {
-                EventManager.Unregister<int>(Once);
-                EventManager.Unregister<int>(Always);
-            }
+            EventManager.AddListener<int>("Coins", Once);
+            EventManager.AddListener<int>("Coins", value => coins += value);
+            EventManager.AddListener<int>("Gems", value => gems += value);
+            EventManager.Trigger("Coins", 2);
+            EventManager.Trigger("Coins", 3);
+            EventManager.Clear("Coins");
+            EventManager.Trigger("Coins", 10);
+            EventManager.Trigger("Gems", 4);
+            EventManager.Clear();
+            EventManager.Trigger("Gems", 5);
+            Assert.AreEqual(7, coins);
+            Assert.AreEqual(4, gems);
+        }
+
+        [Test]
+        public void MultipleArgumentsAndSignatureChecks()
+        {
+            string result = "";
+            void Pair(int id, string item) => result = id + item;
+            EventManager.AddListener<int, string>("Item", Pair);
+            Assert.Throws<System.InvalidOperationException>(() => EventManager.Trigger("Item", 1));
+            Assert.Throws<System.InvalidOperationException>(() => EventManager.AddListener("Item", () => { }));
+            Assert.Throws<System.InvalidOperationException>(() => EventManager.RemoveListener<string>("Item", value => { }));
+            EventManager.Trigger("Item", 1, "A");
+            Assert.AreEqual("1A", result);
+            EventManager.RemoveListener<int, string>("Item", Pair);
+
+            // 最后一个监听移除后，同名事件可以换一组参数。
+            EventManager.AddListener<int, string, int>("Item", (id, item, count) => result = id + item + count);
+            EventManager.Trigger("Item", 2, "B", 3);
+            Assert.AreEqual("2B3", result);
         }
 
         [UnityTest]
-        public IEnumerator DestroyingOwnerRemovesListener()
+        public IEnumerator ComponentPairsEnableAndDisable()
         {
             GameObject host = new GameObject("Listener");
-            int calls = 0;
-            EventManager.Register<int>(value => calls++, host.AddComponent<TestListener>());
-            EventManager.Send(1);
+            TestListener listener = host.AddComponent<TestListener>();
+            EventManager.Trigger("Start");
+            host.SetActive(false);
+            EventManager.Trigger("Start");
+            host.SetActive(true);
+            EventManager.Trigger("Start");
             UnityEngine.Object.Destroy(host);
             yield return null;
-            EventManager.Send(1);
-            Assert.AreEqual(1, calls);
+            EventManager.Trigger("Start");
+            Assert.AreEqual(2, listener.Calls);
         }
+    }
+
+    public class ModuleTests
+    {
 
         [UnityTest]
         public IEnumerator ResourceCacheAndRelease()

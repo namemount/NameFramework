@@ -48,7 +48,7 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 
 ## Unity 验证
 
-事件、资源和场景的 4 项专项测试已在 Unity 2022.3.62f3c1 的 PlayMode 通过。复测时选择 NameFramework.Modules.Tests，保留 Build Settings 中的 SampleScene。
+按名称分发的事件中心已在 Unity 2022.3.62f3c1 的 PlayMode 通过 EventTests 的 3 项测试。资源和场景的 2 项测试在此前单独验证过。复测三个模块时选择 NameFramework.Modules.Tests，保留 Build Settings 中的 SampleScene。
 
 存档单独按以下步骤验证。
 

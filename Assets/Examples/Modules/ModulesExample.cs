@@ -7,12 +7,16 @@ namespace NameFramework.Examples
 {
     public sealed class ModulesExample : MonoBehaviour
     {
+        private const string _messageLoaded = "MessageLoaded";
+
+        private void OnEnable() => EventManager.AddListener<string>(_messageLoaded, ShowMessage);
+        private void OnDisable() => EventManager.RemoveListener<string>(_messageLoaded, ShowMessage);
+
         private void Start()
         {
-            EventManager.Register<string>(ShowMessage, this);
             ResourceManager.LoadAsync<TextAsset>("NameFrameworkExample", asset =>
             {
-                if (asset != null) EventManager.Send(asset.text);
+                if (asset != null) EventManager.Trigger(_messageLoaded, asset.text);
             });
         }
 
