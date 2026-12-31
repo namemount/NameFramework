@@ -1,6 +1,6 @@
 # NameFramework
 
-NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的 Unity 开发工程，可复用代码放在嵌入式 UPM 包中。现有存档、事件、资源加载、场景切换和音频五个模块。
+NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的 Unity 开发工程，可复用代码放在嵌入式 UPM 包中。现有存档、事件、资源加载、场景切换、音频和 GameObject 对象池六个模块。
 
 ## 新对话从这里开始
 
@@ -20,6 +20,7 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 
 | 要做的事 | 优先阅读 |
 | --- | --- |
+| 预加载、复用和回收 GameObject | [PoolManager.cs](Packages/com.namemount.nameframework/Runtime/Pool/PoolManager.cs) · [示例](Assets/Examples/Modules/PoolExample.cs) · [测试](Assets/Tests/Modules/PoolTests.cs) |
 | 事件注册、发送和注销 | [EventManager.cs](Packages/com.namemount.nameframework/Runtime/Event/EventManager.cs) |
 | Resources 加载和缓存 | [ResourceManager.cs](Packages/com.namemount.nameframework/Runtime/Resource/ResourceManager.cs) |
 | 音乐和音效 | [AudioManager.cs](Packages/com.namemount.nameframework/Runtime/Audio/AudioManager.cs) · [示例](Assets/Examples/Modules/AudioExample.cs) · [测试](Assets/Tests/Modules/AudioTests.cs) |
@@ -48,6 +49,8 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 `SaveAll()` 只重新序列化脏对象，保留未加载节点，一次替换整个文件。整批成功才清除标记。覆盖依赖平台支持 `File.Replace`。主文件缺失或结构损坏时尝试自动恢复上一版备份。
 
 ## Unity 验证
+
+对象池在 Unity 2022.3.62f3c1 的 PlayMode 通过 PoolTests 的 4 项测试。试用时把 PoolExample 挂到场景物体，指定 Prefab，进入播放模式后使用组件菜单「生成并在两秒后回收」。
 
 按名称分发的事件中心已在 Unity 2022.3.62f3c1 的 PlayMode 通过 EventTests 的 3 项测试。资源和场景的 2 项测试在此前单独验证过。复测时保留 Build Settings 中的 SampleScene。
 

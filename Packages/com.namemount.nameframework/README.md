@@ -2,6 +2,35 @@
 
 以下接口在 Unity 主线程调用，无需挂载管理器。
 
+## GameObject 对象池
+
+通过预制体引用区分对象池，同名预制体互不影响。可以直接拖入预制体，也可以用 ResourceManager 加载后传入。
+
+```csharp
+using NameFramework.Pool;
+using UnityEngine;
+
+public class Shooter : MonoBehaviour
+{
+    public GameObject BulletPrefab;
+
+    private void Start() => PoolManager.Preload(BulletPrefab, 20);
+
+    public void Fire()
+    {
+        GameObject bullet = PoolManager.Get(BulletPrefab, transform.position, transform.rotation);
+        PoolManager.Release(bullet, 3f);
+    }
+}
+```
+
+- `Get(prefab)` 取出实例，`Get(prefab, parent)` 使用预制体的局部位置和旋转。显式传入位置和旋转时使用世界坐标，最后可再传父节点。
+- `Release(obj)` 立即回收。延迟回收使用游戏时间，暂停时倒计时也暂停。子弹提前命中可以立即回收，旧倒计时不会影响下次取用。
+- `Preload(prefab, count)` 将空闲数量补到指定值。建议预加载前配置 `MaxCacheCount`，默认每种预制体缓存 100 个，超出的对象在回收时销毁。使用中的数量不限。
+- `Clear(prefab)` 和 `ClearAll()` 只清理空闲实例，已借出的仍可正常回收。管理器和缓存随所在场景卸载。
+
+对象池会设置位置、旋转和缩放，然后激活实例。血量、刚体速度等业务状态请自行在 OnEnable 或 OnDisable 重置。借出的实例请用 Release 回收，直接 Destroy 会让借出记录保留到场景卸载。单独调用 SetActive(false) 只会隐藏实例。
+
 ## 事件
 
 事件按名称区分，支持 0～3 个参数。用 AddListener、Trigger、RemoveListener 替代旧版 Register、Send、Unregister。监听需要手动移除，建议在组件启用和禁用时配对处理。
