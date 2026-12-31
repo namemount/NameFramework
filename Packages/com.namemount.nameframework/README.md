@@ -1,6 +1,6 @@
 # NameFramework
 
-以下接口在 Unity 主线程调用。三个模块独立使用，无需挂载管理器。
+以下接口在 Unity 主线程调用，无需挂载管理器。
 
 ## 事件
 
@@ -46,6 +46,27 @@ ResourceManager.Clear();
 ```
 
 路径相对 Resources，不带扩展名。找不到返回 null。命中缓存时立即回调。Release 移除该路径所有类型的缓存，Clear 清空全部缓存。两者都不会强制卸载资源或取消已发起的回调。
+
+## 音频
+
+在运行时调用。首次播放自动创建跨场景对象，场景中需有 AudioListener（通常在主相机上）。按名称播放走 ResourceManager，路径不带扩展名。找不到资源时忽略请求，当前音乐继续播放。
+
+```csharp
+using NameFramework.Audio;
+
+AudioManager.PlayMusic("Main"); // Resources/Audio/Music/Main
+AudioManager.PlaySound("Coin"); // Resources/Audio/Sound/Coin
+AudioManager.PlaySound("Hurt", AudioPriority.High, 0.8f);
+
+AudioManager.MusicVolume = 0.6f;
+AudioManager.SoundVolume = 0.5f; // Hurt 的实际音量变为 0.4
+AudioManager.MusicMute = false;
+AudioManager.SoundMute = false;
+```
+
+也可以直接把名称换成 AudioClip。音乐独立循环，同曲重复调用保持当前位置和暂停状态。用 PauseMusic() 暂停、ResumeMusic() 继续、StopMusic() 停止。StopAllSounds() 只停音效。两组音量均为 0～1，默认 1，静音默认关闭。设置立即生效，存档由业务层负责。
+
+音效通道按需创建，播放结束后复用。同一片段每帧最多播一次。MaxSoundCount 默认 16，设为 0 停用音效。优先级从低到高为 Low、Normal（默认）、High、Critical。满员时只有更高优先级能抢占，先替换最低档中最早播放的音效。调低上限时先回收空闲通道，再按同样顺序停止超出的音效。
 
 ## 场景
 

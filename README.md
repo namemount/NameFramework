@@ -1,6 +1,6 @@
 # NameFramework
 
-NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的 Unity 开发工程，可复用代码放在嵌入式 UPM 包中。现有存档、事件、资源加载和场景切换四个独立模块。
+NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的 Unity 开发工程，可复用代码放在嵌入式 UPM 包中。现有存档、事件、资源加载、场景切换和音频五个模块。
 
 ## 新对话从这里开始
 
@@ -22,6 +22,7 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 | --- | --- |
 | 事件注册、发送和注销 | [EventManager.cs](Packages/com.namemount.nameframework/Runtime/Event/EventManager.cs) |
 | Resources 加载和缓存 | [ResourceManager.cs](Packages/com.namemount.nameframework/Runtime/Resource/ResourceManager.cs) |
+| 音乐和音效 | [AudioManager.cs](Packages/com.namemount.nameframework/Runtime/Audio/AudioManager.cs) · [示例](Assets/Examples/Modules/AudioExample.cs) · [测试](Assets/Tests/Modules/AudioTests.cs) |
 | 场景切换和重载 | [SceneLoader.cs](Packages/com.namemount.nameframework/Runtime/Scene/SceneLoader.cs) |
 | 运行三个模块的示例和测试 | [ModulesExample.cs](Assets/Examples/Modules/ModulesExample.cs) · [ModuleTests.cs](Assets/Tests/Modules/ModuleTests.cs) |
 | 查看接入示例、了解 API | [包内使用说明](Packages/com.namemount.nameframework/README.md) · [可运行示例](Assets/Examples/Save/SaveExample.cs) |
@@ -48,7 +49,9 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 
 ## Unity 验证
 
-按名称分发的事件中心已在 Unity 2022.3.62f3c1 的 PlayMode 通过 EventTests 的 3 项测试。资源和场景的 2 项测试在此前单独验证过。复测三个模块时选择 NameFramework.Modules.Tests，保留 Build Settings 中的 SampleScene。
+按名称分发的事件中心已在 Unity 2022.3.62f3c1 的 PlayMode 通过 EventTests 的 3 项测试。资源和场景的 2 项测试在此前单独验证过。复测时保留 Build Settings 中的 SampleScene。
+
+音频已在同版本 PlayMode 通过 AudioTests 的 4 项测试。测试使用内存中的静音片段，未验证实际听感。试听时将 AudioExample 挂到场景物体，拖入音乐和金币音效，运行后用组件菜单播放音效。也可按[包内说明](Packages/com.namemount.nameframework/README.md#音频)准备 Main、Coin 和 Hurt 资源。仓库不附音频素材。
 
 存档单独按以下步骤验证。
 
