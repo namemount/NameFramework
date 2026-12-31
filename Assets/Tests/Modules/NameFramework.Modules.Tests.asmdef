@@ -1,0 +1,5 @@
+{
+  "name": "NameFramework.Modules.Tests",
+  "references": ["NameFramework.Runtime"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

@@ -1,5 +1,60 @@
 # NameFramework
 
+以下接口在 Unity 主线程调用。三个模块独立使用，无需挂载管理器。
+
+## 事件
+
+```csharp
+using NameFramework.Event;
+
+// 在 MonoBehaviour 中使用，this 销毁时自动解绑。
+private void Start()
+{
+    EventManager.Register<int>(ShowCoins, this);
+    EventManager.Send(100);
+}
+
+private void ShowCoins(int coins) => UnityEngine.Debug.Log(coins);
+```
+
+按消息类型同步分发。示例中所有 int 监听都会收到消息，实际项目建议用 CoinChanged 等独立类型区分用途。重复注册会重复调用。需要随界面开关解绑时，改用以下配对写法。
+
+```csharp
+private void OnEnable() => EventManager.Register<int>(ShowCoins);
+private void OnDisable() => EventManager.Unregister<int>(ShowCoins);
+```
+
+## 资源
+
+```csharp
+using NameFramework.Resource;
+using UnityEngine;
+
+// 对应 Resources/NameFrameworkExample.txt
+TextAsset text = ResourceManager.Load<TextAsset>("NameFrameworkExample");
+ResourceManager.LoadAsync<TextAsset>("NameFrameworkExample", asset => Debug.Log(asset));
+ResourceManager.Release("NameFrameworkExample");
+ResourceManager.Clear();
+```
+
+路径相对 Resources，不带扩展名。找不到返回 null。命中缓存时立即回调。Release 移除该路径所有类型的缓存，Clear 清空全部缓存。两者都不会强制卸载资源或取消已发起的回调。
+
+## 场景
+
+```csharp
+using NameFramework.Scene;
+
+// 三种调用按需选一种
+SceneLoader.Load("SampleScene");
+SceneLoader.LoadAsync("SampleScene", value => UnityEngine.Debug.Log(value),
+    () => UnityEngine.Debug.Log("加载完成"));
+SceneLoader.Reload();
+```
+
+使用单场景切换，场景需在 Build Settings 中启用。返回 true 表示已发起，场景无效或 IsLoading 为 true 时返回 false。异步进度为 0 到 1，完成后旧场景的对象可能已销毁。
+
+在开发工程中把 ModulesExample 挂到空物体上，运行后查看 Console 中的 NameFramework 消息。组件菜单「异步加载示例场景」会切换到 SampleScene。
+
 ## 游戏存档
 
 在 Unity 主线程首次调用存档 API 时自动读取 `Application.persistentDataPath/NameFramework/save.json`。运行时自动创建跨场景的 AutoSave，每 30 秒以及进入后台、退出或禁用时尝试保存。

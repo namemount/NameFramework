@@ -1,6 +1,6 @@
 # NameFramework
 
-NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的 Unity 开发工程，可复用代码放在嵌入式 UPM 包中。当前第一个模块是 **NameFramework.Save**。
+NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的 Unity 开发工程，可复用代码放在嵌入式 UPM 包中。现有存档、事件、资源加载和场景切换四个独立模块。
 
 ## 新对话从这里开始
 
@@ -20,6 +20,10 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 
 | 要做的事 | 优先阅读 |
 | --- | --- |
+| 事件注册、发送和注销 | [EventManager.cs](Packages/com.namemount.nameframework/Runtime/Event/EventManager.cs) |
+| Resources 加载和缓存 | [ResourceManager.cs](Packages/com.namemount.nameframework/Runtime/Resource/ResourceManager.cs) |
+| 场景切换和重载 | [SceneLoader.cs](Packages/com.namemount.nameframework/Runtime/Scene/SceneLoader.cs) |
+| 运行三个模块的示例和测试 | [ModulesExample.cs](Assets/Examples/Modules/ModulesExample.cs) · [ModuleTests.cs](Assets/Tests/Modules/ModuleTests.cs) |
 | 查看接入示例、了解 API | [包内使用说明](Packages/com.namemount.nameframework/README.md) · [可运行示例](Assets/Examples/Save/SaveExample.cs) |
 | 修改读写、缓存、批量保存或删除 | [SaveManager.cs](Packages/com.namemount.nameframework/Runtime/Save/SaveManager.cs) |
 | 了解自动标脏 | [SaveData.cs](Packages/com.namemount.nameframework/Runtime/Save/SaveData.cs) |
@@ -43,6 +47,10 @@ NameMount 开发的模块化 Unity 游戏框架。仓库根目录是可打开的
 `SaveAll()` 只重新序列化脏对象，保留未加载节点，一次替换整个文件。整批成功才清除标记。覆盖依赖平台支持 `File.Replace`。主文件缺失或结构损坏时尝试自动恢复上一版备份。
 
 ## Unity 验证
+
+事件、资源和场景的 4 项专项测试已在 Unity 2022.3.62f3c1 的 PlayMode 通过。复测时选择 NameFramework.Modules.Tests，保留 Build Settings 中的 SampleScene。
+
+存档单独按以下步骤验证。
 
 1. 在 Window → General → Test Runner → EditMode 运行 NameFramework.Tests，预期 9 项通过。AutoSaveTests 会进入播放模式验证定时保存。
 2. 在空场景挂载 SaveExample。点击 Save now 保存默认值，再点击 +100 和 Music，观察 Pending 变为 True，等待 30 秒确认自动保存。
